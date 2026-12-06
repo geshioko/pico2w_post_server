@@ -22,7 +22,7 @@
 #define HTTP_PORT       80
 
 // ---- Messages ---------------------------------------------------------------
-#define MESSAGE_MAX_BYTES      (16 * 1024)    // limit per message (UTF-8 bytes; ~5000 CJK characters)
+#define MESSAGE_MAX_BYTES      (32 * 1024)    // limit per message (UTF-8 bytes; ~10900 CJK characters)
 #define MESSAGE_LOG_BYTES      (64 * 1024)    // total text kept (RAM); the oldest is dropped beyond this
 #define MESSAGE_LOG_ENTRIES    256            // max number of messages kept
 

@@ -97,7 +97,7 @@ bool message_add(const uint8_t *data, size_t len) {
     e->len = len;
     memcpy(pool + pool_used, data, len);
     pool_used += len;
-    // Log only the start: printing 16 KB at 115200 bps would stall the main loop for ~1.4 s
+    // Log only the start: printing 32 KB at 115200 bps would stall the main loop for ~2.8 s
     const size_t preview = 96;
     printf("message #%lu (%u bytes, %u kept): %.*s%s\n", (unsigned long)e->id, (unsigned)len,
            (unsigned)count, (int)(len < preview ? len : preview), (const char *)data, len > preview ? "..." : "");

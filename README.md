@@ -53,7 +53,7 @@ Edit it and rebuild.
 | `USB_NET_IP` | `192.168.7.1` (netmask is fixed at 255.255.255.0) |
 | `USB_DHCP_FIRST` / `USB_DHCP_COUNT` | The PC gets up to 4 addresses starting at `192.168.7.2` |
 | `HTTP_PORT` | `80` |
-| `MESSAGE_MAX_BYTES` and others | 16 KB per message, 64 KB / 256 messages kept in total |
+| `MESSAGE_MAX_BYTES` and others | 32 KB per message, 64 KB / 256 messages kept in total |
 
 > [!WARNING]
 > The default Wi‑Fi password is public in this repository. Change `WIFI_PASSWORD` before real use: anyone who joins the Wi‑Fi can read the received texts, not only send new ones.
@@ -82,7 +82,7 @@ If you change the IP addresses, substitute them for the ones used in this README
 | `GET /api/info` | `{"ssid","wifi_ip","send_url","max_bytes"}` |
 
 - Messages accumulate until cleared. Beyond 64 KB or 256 messages in total, the oldest are dropped
-- Each message is limited to 16 KB = 16384 **bytes** (`MESSAGE_MAX_BYTES` in `config.h`), e.g. about 5,400 Japanese characters. Longer messages return 413. The limit applies to the decoded text, so a form or `\u`-escaped JSON body may be up to 3× larger on the wire
+- Each message is limited to 32 KB = 32768 **bytes** (`MESSAGE_MAX_BYTES` in `config.h`), e.g. about 10,900 Japanese characters. Longer messages return 413. The limit applies to the decoded text, so a form or `\u`-escaped JSON body may be up to 3× larger on the wire
 - Long texts need no special handling on the sender's side: the request is split into packets on the way and the Pico reassembles it into one message
 - Invalid UTF-8 is rejected with 400
 
