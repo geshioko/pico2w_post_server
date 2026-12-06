@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pico Receiver</title>
+<style>
+:root{
+  --bg:#f3f4f7; --surface:#fff; --surface-2:#f7f8fa; --text:#0f1115; --muted:#6b7280; --faint:#9aa1ad;
+  --border:#e4e6eb; --accent:#4f46e5; --accent-soft:rgba(79,70,229,.10); --ok:#059669; --ok-soft:rgba(5,150,105,.12);
+  --danger:#dc2626; --danger-soft:rgba(220,38,38,.10); --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0c0f; --surface:#14161b; --surface-2:#1a1d23; --text:#eef0f3; --muted:#9aa1ad; --faint:#6b7280;
+  --border:#252932; --accent:#8b8cf8; --accent-soft:rgba(139,140,248,.14); --ok:#34d399; --ok-soft:rgba(52,211,153,.14);
+  --danger:#f87171; --danger-soft:rgba(248,113,113,.14); --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:12px 24px;max-width:1080px;width:100%;margin:0 auto}
+.mark{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:var(--text);color:var(--surface)}
+.brand{display:flex;flex-direction:column;line-height:1.2}
+.brand b{font-size:14px;letter-spacing:.01em}
+.brand span{font-size:11px;color:var(--muted)}
+.pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;font-size:12px;
+  background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.pill.on .dot{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+.pill.off{color:var(--danger)} .pill.off .dot{background:var(--danger);box-shadow:0 0 0 4px var(--danger-soft)}
+main{flex:1;min-height:0;display:flex;max-width:1080px;width:100%;margin:0 auto;padding:0 24px 20px}
+.card{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:14px;
+  box-shadow:var(--shadow);overflow:hidden}
+.label{display:flex;align-items:center;gap:8px;padding:10px 18px 8px;font-size:11px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--border)}
+.badge{font:600 10.5px/1 var(--mono);letter-spacing:0;text-transform:none;padding:3px 6px;border-radius:6px;
+  background:var(--accent-soft);color:var(--accent)}
+
+.list{flex:1;min-height:240px;overflow:auto;overscroll-behavior:contain}
+.note{margin:0;padding:6px 18px;font-size:12px;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--border)}
+.item{position:relative;padding:7px 18px 8px;border-bottom:1px solid var(--border);transition:background-color 1.6s ease}
+.item:last-child{border-bottom:0}
+.item.new{background:var(--accent-soft);transition:none}
+.item-head{display:flex;align-items:center;gap:8px;margin-bottom:1px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.item-head .id{font:600 10.5px var(--mono);color:var(--muted)}
+.item-text{margin:0;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.mini{margin-left:auto;font:inherit;font-size:11px;font-weight:600;padding:2px 8px;border-radius:7px;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s,color .15s,border-color .15s}
+.item:hover .mini,.mini:focus-visible{opacity:1}
+.mini:hover{color:var(--text);border-color:var(--faint)}
+@media (hover:none){.mini{opacity:1}}
+
+.empty{height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;
+  color:var(--muted);padding:24px}
+.radar{position:relative;width:76px;height:76px;margin-bottom:14px;display:grid;place-items:center;color:var(--accent)}
+.radar::before,.radar::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);opacity:0;
+  animation:ping 2.4s cubic-bezier(.2,.6,.3,1) infinite}
+.radar::after{animation-delay:1.2s}
+@keyframes ping{0%{transform:scale(.45);opacity:.55}100%{transform:scale(1.25);opacity:0}}
+.radar i{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center}
+.empty h2{margin:0;font-size:17px;color:var(--text);font-weight:600}
+.empty p{margin:0;font-size:13.5px;line-height:1.9}
+.empty code{font-family:var(--mono);font-size:12.5px;padding:2px 6px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border)}
+
+.foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px 8px 18px;border-top:1px solid var(--border);background:var(--surface-2)}
+.meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.actions{margin-left:auto;display:flex;gap:8px}
+button{font:inherit;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;
+  border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:background .15s,border-color .15s,color .15s,transform .05s}
+button:hover:not(:disabled){border-color:var(--faint)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){filter:brightness(1.08);border-color:var(--accent)}
+button.danger:hover:not(:disabled){color:var(--danger);border-color:var(--danger)}
+button.armed{background:var(--danger);border-color:var(--danger);color:#fff}
+kbd{font:10px var(--mono);padding:1px 5px;border-radius:4px;border:1px solid currentColor;opacity:.55}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+[hidden]{display:none!important}
+svg{flex:none}
+@media (max-width:640px){header{padding:10px 14px}main{padding:0 12px 12px}.label{padding:10px 14px 8px}
+  .item{padding:7px 14px 8px}.note{padding:6px 14px}.foot{padding:8px 12px}
+  .actions{margin-left:0;width:100%}.actions button{flex:1;justify-content:center}kbd{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+  <div class="brand"><b>Pico Receiver</b><span>USB</span></div>
+  <div class="pill" id="pill"><i class="dot"></i><span id="pillText">Connecting…</span></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="label">Received text <span class="badge" id="countBadge" hidden></span></div>
+    <div class="list" id="list">
+      <p class="note" id="note" hidden>Storage is full, so the oldest texts are being removed.</p>
+      <div class="empty" id="empty">
+        <div class="radar"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></i></div>
+        <h2>Waiting for messages</h2>
+        <p id="hint">Connect to the Wi‑Fi and send some text</p>
+      </div>
+      <div id="items"></div>
+    </div>
+    <div class="foot">
+      <div class="meta">
+        <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b id="time" style="font-weight:500">—</b></span>
+        <span id="chars">0 chars</span>
+        <span id="bytes">0 bytes</span>
+      </div>
+      <div class="actions">
+        <button id="copy" class="primary" disabled title="Copy all (C)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+          <span>Copy all</span> <kbd>C</kbd></button>
+        <button id="clear" class="danger" disabled title="Clear all">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+          <span id="clearText">Clear</span></button>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+let gen = null, lastId = 0, items = [];   // items: {id, text, at, el}
+let armTimer = 0, toastTimer = 0, unseen = 0;
+
+function plural(n, word) {
+  return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+function rel(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 5) return 'just now';
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + 'h ago' : Math.floor(h / 24) + 'd ago';
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function setOnline(on) {
+  $('pill').className = 'pill ' + (on ? 'on' : 'off');
+  $('pillText').textContent = on ? 'Connected' : 'Disconnected';
+}
+
+function makeItem(it) {
+  const el = document.createElement('article');
+  el.className = 'item';
+  const head = document.createElement('div');
+  head.className = 'item-head';
+  const id = document.createElement('span');
+  id.className = 'id';
+  id.textContent = '#' + it.id;
+  const ago = document.createElement('span');
+  ago.className = 'ago';
+  const btn = document.createElement('button');
+  btn.className = 'mini';
+  btn.textContent = 'Copy';
+  btn.onclick = async () => toast(await copyText(it.text) ? 'Copied' : 'Could not copy');
+  const text = document.createElement('pre');
+  text.className = 'item-text';
+  text.textContent = it.text;
+  head.append(id, ago, btn);
+  el.append(head, text);
+  it.el = el;
+  it.agoEl = ago;
+  return el;
+}
+
+function summary() {
+  const has = items.length > 0;
+  $('empty').hidden = has;
+  $('countBadge').hidden = !has;
+  $('countBadge').textContent = plural(items.length, 'item');
+  const all = items.map(i => i.text).join('');
+  $('chars').textContent = plural([...all].length, 'char');
+  $('bytes').textContent = enc.encode(all).length + ' bytes';
+  $('copy').disabled = $('clear').disabled = !has;
+  if (!has) disarm();
+  tick();
+}
+
+function tick() {
+  const now = Date.now();
+  for (const it of items) it.agoEl.textContent = rel(now - it.at);
+  $('time').textContent = items.length ? 'Last received ' + rel(now - items[items.length - 1].at) : '—';
+}
+
+function apply(j) {
+  const list = $('list');
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+  const initial = gen === null;
+  if (j.full) {
+    items = [];
+    $('items').replaceChildren();
+  }
+  gen = j.gen;
+  lastId = j.last_id;
+  const now = Date.now();
+  const added = j.items.map(raw => ({ id: raw.id, text: raw.text, at: now - raw.age_ms }));
+  for (const it of added) {
+    items.push(it);
+    $('items').appendChild(makeItem(it));
+  }
+  // keep in step with the Pico when it dropped old entries for space
+  while (items.length > j.count) items.shift().el.remove();
+  $('note').hidden = !j.trimmed;
+
+  if (added.length && !initial && !j.full) {
+    for (const it of added) {
+      it.el.classList.add('new');
+      requestAnimationFrame(() => requestAnimationFrame(() => it.el.classList.remove('new')));
+    }
+    if (document.hidden) { unseen += added.length; document.title = '(' + unseen + ') Pico Receiver'; }
+  }
+  if (added.length && (initial || nearBottom)) list.scrollTop = list.scrollHeight;
+  summary();
+}
+
+async function poll() {
+  try {
+    const q = gen === null ? '' : '?gen=' + gen + '&since=' + lastId;
+    const r = await fetch('/api/messages.json' + q, { cache: 'no-store' });
+    apply(await r.json());
+    setOnline(true);
+  } catch (e) {
+    setOnline(false);
+  }
+  setTimeout(poll, 1000);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  // http:// is not a secure context, so fall back to execCommand
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  return ok;
+}
+
+function disarm() {
+  clearTimeout(armTimer); armTimer = 0;
+  $('clear').classList.remove('armed');
+  $('clearText').textContent = 'Clear';
+}
+
+$('copy').onclick = async () => {
+  const ok = await copyText(items.map(i => i.text).join('\n'));
+  toast(ok ? 'Copied ' + plural(items.length, 'item') : 'Could not copy');
+};
+
+$('clear').onclick = async () => {
+  if (!armTimer) {            // first press: ask for confirmation
+    $('clear').classList.add('armed');
+    $('clearText').textContent = 'Press again to delete all';
+    armTimer = setTimeout(disarm, 3000);
+    return;
+  }
+  disarm();
+  try {
+    const r = await fetch('/api/message', { method: 'DELETE' });
+    toast(r.ok ? 'Cleared' : 'Could not clear (' + r.status + ')');
+  } catch (e) { toast('Could not clear'); }
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey && items.length &&
+      !String(window.getSelection())) $('copy').click();
+  if (e.key === 'Escape') disarm();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && unseen) { unseen = 0; document.title = 'Pico Receiver'; }
+});
+
+document.querySelector('.brand span').textContent = 'USB ' + location.hostname;
+fetch('/api/info').then(r => r.json()).then(i => {
+  $('hint').innerHTML = 'Connect to Wi‑Fi “<b></b>” and open <code></code>';
+  $('hint').querySelector('b').textContent = i.ssid;
+  $('hint').querySelector('code').textContent = i.send_url;
+}).catch(() => {});
+
+setInterval(tick, 1000);
+poll();
+</script>
+</body>
+</html>

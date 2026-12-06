@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pico Sender">
+<title>Pico Sender</title>
+<style>
+:root{
+  --bg:#f3f4f7; --surface:#fff; --surface-2:#f7f8fa; --text:#0f1115; --muted:#6b7280; --faint:#9aa1ad;
+  --border:#e4e6eb; --accent:#4f46e5; --accent-soft:rgba(79,70,229,.12); --ok:#059669;
+  --warn:#d97706; --danger:#dc2626; --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0c0f; --surface:#14161b; --surface-2:#1a1d23; --text:#eef0f3; --muted:#9aa1ad; --faint:#6b7280;
+  --border:#252932; --accent:#8b8cf8; --accent-soft:rgba(139,140,248,.16); --ok:#34d399;
+  --warn:#fbbf24; --danger:#f87171; --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  -webkit-font-smoothing:antialiased;height:var(--vh,100dvh);overflow:hidden;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px 6px;max-width:720px;width:100%;margin:0 auto}
+.mark{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--text);color:var(--surface)}
+.brand{display:flex;flex-direction:column;line-height:1.2}
+.brand b{font-size:17px}
+.brand span{font-size:12px;color:var(--muted)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 16px 12px;max-width:720px;width:100%;margin:0 auto}
+.card{flex:none;background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  box-shadow:var(--shadow);overflow:hidden;transition:border-color .2s,box-shadow .2s}
+.card:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft),var(--shadow)}
+textarea{display:block;width:100%;height:200px;border:0;outline:0;resize:none;background:transparent;color:var(--text);
+  font:inherit;font-size:16px;line-height:1.35;padding:12px 14px;overflow-y:auto}
+/* 16px ~ iOS Notes body text (17pt), with similar line spacing; < 16px makes iOS zoom in on focus */
+textarea::placeholder{color:var(--faint)}
+.bar{display:flex;align-items:center;gap:12px;padding:2px 0 8px 4px}
+.meter{flex:1;height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden;border:1px solid var(--border)}
+.meter i{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .15s,background .15s}
+.meter i.warn{background:var(--warn)} .meter i.over{background:var(--danger)}
+.count{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.count.warn{color:var(--warn)} .count.over{color:var(--danger);font-weight:600}
+.ghost{font:inherit;font-size:13px;font-weight:600;color:var(--muted);background:none;border:0;padding:6px 8px;border-radius:8px}
+.ghost:active{background:var(--surface-2)}
+.ghost:disabled{opacity:.35}
+.send{margin-left:auto;flex:none;min-width:104px;display:flex;align-items:center;justify-content:center;gap:8px;
+  height:44px;padding:0 18px;border:0;border-radius:14px;
+  font:inherit;font-size:16px;font-weight:700;color:#fff;background:var(--accent);
+  box-shadow:0 6px 16px rgba(79,70,229,.28);transition:transform .08s,opacity .15s,background .2s}
+.send:active:not(:disabled){transform:scale(.96)}
+.send:disabled{opacity:.4;box-shadow:none}
+.send.ok{background:var(--ok)}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{margin:0 4px 8px;font-size:13px;color:var(--danger)}
+.err:empty{display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
+  <div class="brand"><b>Pico Sender</b><span>Send text to the PC</span></div>
+  <button class="send" id="send" disabled>
+    <span class="spin" id="spin" hidden></span>
+    <svg id="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+    <span id="label">Send</span>
+  </button>
+</header>
+
+<main>
+  <div class="bar">
+    <div class="meter"><i id="meter"></i></div>
+    <span class="count" id="count">0 / 16384</span>
+    <button class="ghost" id="reset" disabled>Clear</button>
+  </div>
+  <div class="err" id="err"></div>
+  <div class="card">
+    <textarea id="in" placeholder="Type the text to send&#10;Any language and emoji are OK" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+let MAX = 16384, busy = false, okTimer = 0;
+
+function update() {
+  const n = enc.encode($('in').value).length;
+  const level = n > MAX ? 'over' : n > MAX * .85 ? 'warn' : '';
+  $('meter').style.width = Math.min(100, n / MAX * 100) + '%';
+  $('meter').className = level;
+  $('count').textContent = n + ' / ' + MAX;
+  $('count').className = 'count ' + level;
+  $('send').disabled = busy || n === 0 || n > MAX;
+  $('reset').disabled = n === 0;
+  fitText();
+}
+
+// The text box grows with its content from MIN_H, and is only made smaller
+// when it would run past the bottom of the visible area (e.g. the keyboard).
+const MIN_H = 200;
+function fitText() {
+  const t = $('in'), main = document.querySelector('main');
+  const room = main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom)
+             - t.getBoundingClientRect().top - 2; // 2 = card border
+  const keep = t.scrollTop;
+  t.style.height = MIN_H + 'px';
+  const want = Math.max(MIN_H, t.scrollHeight);
+  t.style.height = Math.max(80, Math.min(want, room)) + 'px';
+  t.scrollTop = keep;
+}
+
+function setState(state) {
+  busy = state === 'busy';
+  $('spin').hidden = !busy;
+  $('ico').style.display = busy ? 'none' : '';
+  $('send').classList.toggle('ok', state === 'ok');
+  $('label').textContent = state === 'busy' ? 'Sending…' : state === 'ok' ? 'Sent' : 'Send';
+  update();
+}
+
+async function send() {
+  const text = $('in').value;
+  if (!text || busy) return;
+  $('err').textContent = '';
+  setState('busy');
+  try {
+    const r = await fetch('/api/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: text
+    });
+    if (!r.ok) throw new Error((await r.text()).trim() || ('HTTP ' + r.status));
+    $('in').value = '';
+    if (navigator.vibrate) navigator.vibrate(15);
+    setState('ok');
+    clearTimeout(okTimer);
+    okTimer = setTimeout(() => setState('idle'), 1600);
+  } catch (e) {
+    $('err').textContent = 'Could not send: ' + (e.message || e);
+    setState('idle');
+  }
+}
+
+$('in').addEventListener('input', () => $('send').classList.contains('ok') ? setState('idle') : update());
+$('in').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
+$('send').onclick = send;
+$('reset').onclick = () => { $('in').value = ''; update(); $('in').focus(); };
+
+// Size the page to the area above the on-screen keyboard, so the header (and the
+// Send button) stays visible while typing. iOS pans the page instead of resizing it.
+// The text box keeps its size unless it would not fit (see fitText).
+const vv = window.visualViewport;
+function fitViewport() {
+  document.documentElement.style.setProperty('--vh', vv.height + 'px');
+  if (vv.offsetTop || window.scrollY) window.scrollTo(0, 0);
+  fitText();
+}
+vv.addEventListener('resize', fitViewport);
+vv.addEventListener('scroll', fitViewport);
+window.addEventListener('resize', fitViewport);
+window.addEventListener('load', fitViewport);
+
+fetch('/api/info').then(r => r.json()).then(i => { MAX = i.max_bytes || MAX; update(); }).catch(() => {});
+fitViewport();
+update();
+</script>
+</body>
+</html>

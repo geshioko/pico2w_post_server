@@ -1,0 +1,126 @@
+# pico2w_post_server
+
+Firmware for the Raspberry Pi Pico 2 W that relays text from any Wi‑Fi device to a PC over USB.
+
+- **PC ⇔ Pico**: USB Ethernet (CDC-NCM). The Pico is at **192.168.7.1**
+- **Sending device ⇔ Pico**: the Pico runs its own Wi‑Fi access point at **192.168.4.1**
+- Send UTF-8 text (any language, emoji included) from a device on the Wi‑Fi (a phone, a laptop, ...) and read it in a browser on the PC connected over USB
+- Devices send through the built-in web page, or with a plain HTTP POST (shortcuts, automation apps, curl, scripts)
+
+```text
+ Device ──Wi-Fi(AP "PicoPostServer")──▶ 192.168.4.1 ┐
+                                                    ├─ Pico 2 W  (lwIP + HTTP :80)
+ PC ─────USB Ethernet (NCM)───────────▶ 192.168.7.1 ┘
+          The PC gets 192.168.7.2 via DHCP (no gateway)
+```
+
+The PC keeps its normal internet connection: the USB link offers no gateway, so only traffic to 192.168.7.x goes to the Pico.
+
+## Use case
+
+This project was originally built to get text from a smartphone's voice input onto a PC, entirely over a local link.
+Speak into the phone's keyboard dictation (or any speech-to-text app), send the result to the Pico, and it shows up on the PC ready to copy and paste.
+
+- **Local transfer**: the text travels phone → Pico → PC over the Pico's own Wi‑Fi and a USB cable. The transfer never passes through the internet, a cloud service or your home / office network (whether the speech recognition itself runs on-device depends on the phone's settings)
+- **Nothing to install on the PC**: the PC sees the Pico as a USB network adapter and reads the text in a browser
+- **Automation-friendly**: besides the send page, the phone can post text with an HTTP request (e.g. from a shortcut or automation app)
+
+It works just as well for any other case where you want to move pieces of text from one device to a PC without connecting them to the same network.
+
+## Build
+
+Requires Pico SDK 2.2.0 and an Arm toolchain (`arm-none-eabi-gcc`). With the Raspberry Pi Pico VS Code extension installed, both are found automatically (`~/.pico-sdk`); otherwise set `PICO_SDK_PATH`:
+
+```sh
+export PICO_SDK_PATH=/path/to/pico-sdk   # not needed with the VS Code extension
+cmake -S . -B build                      # add -G Ninja if ninja is on your PATH
+cmake --build build
+```
+
+Flashing: hold BOOTSEL while plugging in USB, then copy `build/pico2w_post_server.uf2` to the drive that appears
+(or run `picotool load -x build/pico2w_post_server.uf2`).
+
+### Configuration
+
+The SSID, password, IP addresses, ports and message limits are all in [`config.h`](config.h) in the project root.
+Edit it and rebuild.
+
+| Setting | Default |
+| --- | --- |
+| `WIFI_SSID` / `WIFI_PASSWORD` | `PicoPostServer` / `picopico123` (the password must be 8-63 characters, otherwise the build fails) |
+| `WIFI_IP` | `192.168.4.1` (netmask is fixed at 255.255.255.0) |
+| `WIFI_DHCP_FIRST` / `WIFI_DHCP_COUNT` | Devices get up to 8 addresses starting at `192.168.4.16` |
+| `USB_NET_IP` | `192.168.7.1` (netmask is fixed at 255.255.255.0) |
+| `USB_DHCP_FIRST` / `USB_DHCP_COUNT` | The PC gets up to 4 addresses starting at `192.168.7.2` |
+| `HTTP_PORT` | `80` |
+| `MESSAGE_MAX_BYTES` and others | 16 KB per message, 64 KB / 256 messages kept in total |
+
+> [!WARNING]
+> The default Wi‑Fi password is public in this repository. Change `WIFI_PASSWORD` before real use: anyone who joins the Wi‑Fi can read the received texts, not only send new ones.
+
+If you change the IP addresses, substitute them for the ones used in this README. Both networks are /24 and must be different subnets; DHCP pools stay inside the Pico's /24, so only their last octet is configurable. The build fails if the pool overlaps the Pico's own address or the two subnets collide.
+
+## Usage
+
+| What | How |
+| --- | --- |
+| View on the PC | Open `http://192.168.7.1/` in a browser (receive only). Received texts stay in the list until you press "Clear" |
+| Get just the text on the PC | `curl http://192.168.7.1/api/message` |
+| Send over Wi‑Fi | Join the Wi‑Fi "PicoPostServer" (password `picopico123`), open `http://192.168.4.1/` in a browser and send (send only) |
+| Send with HTTP POST | POST to `http://192.168.4.1/api/message` as JSON or a form, using the key `msg`, `text` or `message` (see the HTTP API below) |
+
+### HTTP API
+
+| Method and path | Description |
+| --- | --- |
+| `GET /` | The receive page when opened from the USB side (192.168.7.1), the send page when opened from the Wi‑Fi side (192.168.4.1) |
+| `GET /view`, `GET /send` | The receive / send page, whichever side you connect from |
+| `GET /api/message` | All stored texts, newline-separated (`text/plain; charset=utf-8`) |
+| `GET /api/messages.json` | `{"gen","last_id","count","trimmed","full","items":[{"id","age_ms","text"}]}`. With `?gen=G&since=ID`, only messages newer than ID are returned |
+| `POST /api/message` | Add one message. The body may be raw UTF-8 (`text/plain`), a form (`msg=`) or JSON (`{"msg":"..."}`); the key may be `msg`, `text` or `message`. An empty body returns 400 |
+| `DELETE /api/message` | Clear all messages |
+| `GET /api/info` | `{"ssid","wifi_ip","send_url","max_bytes"}` |
+
+- Messages accumulate until cleared. Beyond 64 KB or 256 messages in total, the oldest are dropped
+- Each message is limited to 16 KB = 16384 **bytes** (`MESSAGE_MAX_BYTES` in `config.h`), e.g. about 5,400 Japanese characters. Longer messages return 413. The limit applies to the decoded text, so a form or `\u`-escaped JSON body may be up to 3× larger on the wire
+- Long texts need no special handling on the sender's side: the request is split into packets on the way and the Pico reassembles it into one message
+- Invalid UTF-8 is rejected with 400
+
+```sh
+# Raw UTF-8 (without the Content-Type header, curl sends it as a form)
+curl -X POST -H 'Content-Type: text/plain; charset=utf-8' --data-binary 'Hello, world 👋' http://192.168.4.1/api/message
+# As a form
+curl -X POST --data-urlencode 'msg=Hello, world 👋' http://192.168.4.1/api/message
+# Clear
+curl -X DELETE http://192.168.7.1/api/message
+```
+
+The USB-side address (`http://192.168.7.1/api/message`) accepts POSTs too, so you can test from the PC.
+
+## Debugging
+
+USB is used for networking, so logs go to UART0 (GP0 = TX, GP1 = RX, 115200 bps).
+The on-board LED blinks off briefly whenever a new message arrives.
+
+## Project layout
+
+| File | Purpose |
+| --- | --- |
+| `config.h` | Settings: SSID, password, IP addresses, ports, limits |
+| `src/main.c` | Initialization and the main loop (cyw43 poll mode) |
+| `src/usb_net.c` | Glue between TinyUSB CDC-NCM and the lwIP netif |
+| `src/usb_descriptors.c` | USB descriptors (including MS OS 2.0 for Windows) |
+| `src/dhcp_server.c` | Minimal DHCP server (one instance per netif) |
+| `src/http_server.c` | HTTP server |
+| `src/body_parse.c` | Pulls the text out of JSON / form POST bodies |
+| `src/message.c` | Message storage and UTF-8 validation |
+| `web/viewer.html` | Receive page for the PC (embedded into the firmware at build time) |
+| `web/sender.html` | Send page for Wi‑Fi devices (embedded into the firmware at build time) |
+| `cmake/embed.cmake` | Script that turns the HTML files into C arrays |
+
+To change how the pages look, edit `web/*.html` and rebuild.
+
+## Development
+
+Most of the code in this project was written with [Claude Code](https://claude.com/claude-code) (Anthropic's AI coding assistant), then reviewed and tested on real hardware before being committed.
+Commits made with Claude Code carry a `Co-Authored-By: Claude` trailer.

@@ -1,0 +1,71 @@
+cmake_minimum_required(VERSION 3.13)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# == DO NOT EDIT THE FOLLOWING LINES for the Raspberry Pi Pico VS Code Extension to work ==
+if(WIN32)
+    set(USERHOME $ENV{USERPROFILE})
+else()
+    set(USERHOME $ENV{HOME})
+endif()
+set(sdkVersion 2.2.0)
+set(toolchainVersion 14_2_Rel1)
+set(picotoolVersion 2.2.0-a4)
+set(picoVscode ${USERHOME}/.pico-sdk/cmake/pico-vscode.cmake)
+if (EXISTS ${picoVscode})
+    include(${picoVscode})
+endif()
+# ====================================================================================
+set(PICO_BOARD pico2_w CACHE STRING "Board type")
+
+include(pico_sdk_import.cmake)
+
+project(pico2w_post_server C CXX ASM)
+
+pico_sdk_init()
+
+# Embed web/<name>.html as <name>_html[] in generated/<name>_html.h
+set(GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+set(WEB_HEADERS)
+foreach(page viewer sender)
+    set(src ${CMAKE_CURRENT_LIST_DIR}/web/${page}.html)
+    set(hdr ${GEN_DIR}/${page}_html.h)
+    add_custom_command(
+        OUTPUT ${hdr}
+        COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${hdr} -DNAME=${page}_html
+                -P ${CMAKE_CURRENT_LIST_DIR}/cmake/embed.cmake
+        DEPENDS ${src} ${CMAKE_CURRENT_LIST_DIR}/cmake/embed.cmake
+        COMMENT "Embedding web/${page}.html"
+    )
+    list(APPEND WEB_HEADERS ${hdr})
+endforeach()
+
+add_executable(pico2w_post_server
+    src/main.c
+    src/usb_net.c
+    src/usb_descriptors.c
+    src/dhcp_server.c
+    src/http_server.c
+    src/message.c
+    src/body_parse.c
+    ${WEB_HEADERS}
+)
+
+# config.h (all user settings) lives in the project root
+target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR})
+
+target_link_libraries(pico2w_post_server
+    pico_stdlib
+    pico_unique_id
+    pico_cyw43_arch_lwip_poll
+    tinyusb_device
+)
+
+# USB is used for the network interface, so debug output goes to UART0 (GP0/GP1)
+pico_enable_stdio_usb(pico2w_post_server 0)
+pico_enable_stdio_uart(pico2w_post_server 1)
+
+pico_set_program_name(pico2w_post_server "pico2w_post_server")
+pico_add_extra_outputs(pico2w_post_server)

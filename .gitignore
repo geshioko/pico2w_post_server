@@ -1,0 +1,32 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+
+# Firmware images
+*.uf2
+*.elf
+*.bin
+*.hex
+*.dis
+*.map
+
+# CMake artifacts produced by in-source builds
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# Editors / IDEs
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/c_cpp_properties.json
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
