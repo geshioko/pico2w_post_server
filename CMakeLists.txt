@@ -26,6 +26,9 @@ project(pico2w_post_server C CXX ASM)
 
 pico_sdk_init()
 
+# Windows 11 (KB5124008+) rejects the SDK's TinyUSB NCM driver with Code 10; see the file
+include(cmake/tinyusb_ncm_fix.cmake)
+
 # Embed web/<name>.html as <name>_html[] in generated/<name>_html.h
 set(GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 set(WEB_HEADERS)
@@ -54,7 +57,7 @@ add_executable(pico2w_post_server
 )
 
 # config.h (all user settings) lives in the project root
-target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR})
+target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR} ${TINYUSB_NCM_DIR})
 
 target_link_libraries(pico2w_post_server
     pico_stdlib

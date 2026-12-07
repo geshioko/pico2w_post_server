@@ -117,6 +117,7 @@ The on-board LED blinks off briefly whenever a new message arrives.
 | `web/viewer.html` | Receive page for the PC (embedded into the firmware at build time) |
 | `web/sender.html` | Send page for Wi‑Fi devices (embedded into the firmware at build time) |
 | `cmake/embed.cmake` | Script that turns the HTML files into C arrays |
+| `cmake/tinyusb_ncm_fix.cmake` | Builds the SDK's TinyUSB NCM driver with the fix Windows 11 needs (KB5124008 and later; without it the adapter fails with Code 10) |
 
 To change how the pages look, edit `web/*.html` and rebuild.
 
