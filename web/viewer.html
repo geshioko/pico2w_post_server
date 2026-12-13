@@ -46,11 +46,13 @@ main{flex:1;min-height:0;display:flex;max-width:1080px;width:100%;margin:0 auto;
 .item-head{display:flex;align-items:center;gap:8px;margin-bottom:1px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .item-head .id{font:600 10.5px var(--mono);color:var(--muted)}
 .item-text{margin:0;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
-.mini{margin-left:auto;font:inherit;font-size:11px;font-weight:600;padding:2px 8px;border-radius:7px;border:1px solid var(--border);
-  background:var(--surface);color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s,color .15s,border-color .15s}
-.item:hover .mini,.mini:focus-visible{opacity:1}
+.tools{margin-left:auto;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.item:hover .tools,.tools:focus-within{opacity:1}
+@media (hover:none){.tools{opacity:1}}
+.mini{font:inherit;font-size:11px;font-weight:600;gap:4px;padding:2px 8px;border-radius:7px;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
 .mini:hover{color:var(--text);border-color:var(--faint)}
-@media (hover:none){.mini{opacity:1}}
+.tools .seg{border-radius:7px}
 
 .empty{height:100%;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;
   color:var(--muted);padding:24px}
@@ -77,6 +79,15 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.primary:hover:not(:disabled){filter:brightness(1.08);border-color:var(--accent)}
 button.danger:hover:not(:disabled){color:var(--danger);border-color:var(--danger)}
 button.armed{background:var(--danger);border-color:var(--danger);color:#fff}
+/* .seg: buttons joined into one control, e.g. the two save formats */
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;background:var(--surface);transition:border-color .15s}
+.seg:hover{border-color:var(--faint)}
+.seg>button{border:0;border-radius:inherit;background:none}
+.seg>button:not(:first-child){border-top-left-radius:0;border-bottom-left-radius:0;box-shadow:inset 1px 0 var(--border)}
+.seg>button:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0}
+.seg>button:hover:not(:disabled){background:var(--surface-2)}
+.seg>button:disabled{opacity:1}
+.seg:has(:disabled){opacity:.4;pointer-events:none}
 kbd{font:10px var(--mono);padding:1px 5px;border-radius:4px;border:1px solid currentColor;opacity:.55}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;pointer-events:none;
   background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;
@@ -86,7 +97,7 @@ kbd{font:10px var(--mono);padding:1px 5px;border-radius:4px;border:1px solid cur
 svg{flex:none}
 @media (max-width:640px){header{padding:10px 14px}main{padding:0 12px 12px}.label{padding:10px 14px 8px}
   .item{padding:7px 14px 8px}.note{padding:6px 14px}.foot{padding:8px 12px}
-  .actions{margin-left:0;width:100%}.actions button{flex:1;justify-content:center}kbd{display:none}}
+  .actions{margin-left:0;width:100%;flex-wrap:wrap}.actions button,.actions .seg{flex:1;justify-content:center}kbd{display:none}}
 </style>
 </head>
 <body>
@@ -118,6 +129,12 @@ svg{flex:none}
         <button id="copy" class="primary" disabled title="Copy all (C)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
           <span>Copy all</span> <kbd>C</kbd></button>
+        <span class="seg" role="group" aria-label="Save all">
+          <button id="saveTxt" disabled title="Save all as a text file">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            <span>.txt</span></button>
+          <button id="saveMd" disabled title="Save all as a Markdown file"><span>.md</span></button>
+        </span>
         <button id="clear" class="danger" disabled title="Clear all">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
           <span id="clearText">Clear</span></button>
@@ -170,14 +187,32 @@ function makeItem(it) {
   id.textContent = '#' + it.id;
   const ago = document.createElement('span');
   ago.className = 'ago';
-  const btn = document.createElement('button');
-  btn.className = 'mini';
-  btn.textContent = 'Copy';
-  btn.onclick = async () => toast(await copyText(it.text) ? 'Copied' : 'Could not copy');
+  const tools = document.createElement('span');
+  tools.className = 'tools';
+  const mini = (parent, label, title, fn) => {
+    const b = document.createElement('button');
+    b.className = 'mini';
+    b.textContent = label;
+    b.title = title;
+    b.onclick = fn;
+    parent.appendChild(b);
+    return b;
+  };
+  mini(tools, 'Copy', 'Copy this text', async () => toast(await copyText(it.text) ? 'Copied' : 'Could not copy'));
+  const save = document.createElement('span');
+  save.className = 'seg';
+  save.setAttribute('role', 'group');
+  save.setAttribute('aria-label', 'Save this text');
+  tools.appendChild(save);
+  const icon = $('saveTxt').querySelector('svg').cloneNode(true);   // the footer's download icon, smaller
+  icon.setAttribute('width', '10');
+  icon.setAttribute('height', '10');
+  mini(save, '.txt', 'Save this text as a text file', () => saveFile([it], 'txt')).prepend(icon);
+  mini(save, '.md', 'Save this text as a Markdown file', () => saveFile([it], 'md'));
   const text = document.createElement('pre');
   text.className = 'item-text';
   text.textContent = it.text;
-  head.append(id, ago, btn);
+  head.append(id, ago, tools);
   el.append(head, text);
   it.el = el;
   it.agoEl = ago;
@@ -192,7 +227,7 @@ function summary() {
   const all = items.map(i => i.text).join('');
   $('chars').textContent = plural([...all].length, 'char');
   $('bytes').textContent = enc.encode(all).length + ' bytes';
-  $('copy').disabled = $('clear').disabled = !has;
+  $('copy').disabled = $('saveTxt').disabled = $('saveMd').disabled = $('clear').disabled = !has;
   if (!has) disarm();
   tick();
 }
@@ -259,6 +294,44 @@ async function copyText(text) {
   return ok;
 }
 
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+// local time, "2026-12-14 08:15:03"
+function stamp(t) {
+  const d = new Date(t);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+         pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+
+// .txt: the texts as "Copy all" gives them. .md: one section per text with its time.
+// Received times are estimates: the Pico has no clock, only each text's age.
+function fileBody(list, fmt) {
+  if (fmt === 'txt') return list.map(i => i.text).join('\n').replace(/\n*$/, '\n');
+  const section = (i, h) => h + ' ' + stamp(i.at) + ' · #' + i.id + '\n\n' + i.text.replace(/\n*$/, '\n');
+  if (list.length === 1) return section(list[0], '#');
+  return '# Received text\n\nSaved ' + stamp(Date.now()) + ' · ' + plural(list.length, 'item') + '\n\n' +
+         list.map(i => section(i, '##')).join('\n');
+}
+
+// list: one item -> pico-message-<id>-<received>, several -> pico-messages-<now>
+function saveFile(list, fmt) {
+  const one = list.length === 1;
+  const t = stamp(one ? list[0].at : Date.now()).replace(/[-:]/g, '').replace(' ', '-');
+  const name = (one ? 'pico-message-' + list[0].id + '-' : 'pico-messages-') + t + '.' + fmt;
+  const type = fmt === 'md' ? 'text/markdown' : 'text/plain';
+  const url = URL.createObjectURL(new Blob([fileBody(list, fmt)], { type: type + ';charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast('Saving ' + name);
+}
+
 function disarm() {
   clearTimeout(armTimer); armTimer = 0;
   $('clear').classList.remove('armed');
@@ -269,6 +342,9 @@ $('copy').onclick = async () => {
   const ok = await copyText(items.map(i => i.text).join('\n'));
   toast(ok ? 'Copied ' + plural(items.length, 'item') : 'Could not copy');
 };
+
+$('saveTxt').onclick = () => saveFile(items, 'txt');
+$('saveMd').onclick = () => saveFile(items, 'md');
 
 $('clear').onclick = async () => {
   if (!armTimer) {            // first press: ask for confirmation

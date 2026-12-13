@@ -65,6 +65,7 @@ If you change the IP addresses, substitute them for the ones used in this README
 | What | How |
 | --- | --- |
 | View on the PC | Open `http://192.168.7.1/` in a browser (receive only). Received texts stay in the list until you press "Clear" |
+| Save to a file on the PC | On the receive page, the ".txt" / ".md" buttons (download icon) save all texts; hover a text for the same buttons to save just that one. The file goes to the browser's download folder |
 | Get just the text on the PC | `curl http://192.168.7.1/api/message` |
 | Send over Wi‑Fi | Join the Wi‑Fi "PicoPostServer" (password `picopico123`), open `http://192.168.4.1/` in a browser and send (send only) |
 | Send with HTTP POST | POST to `http://192.168.4.1/api/message` as JSON or a form, using the key `msg`, `text` or `message` (see the HTTP API below) |
@@ -96,6 +97,13 @@ curl -X DELETE http://192.168.7.1/api/message
 ```
 
 The USB-side address (`http://192.168.7.1/api/message`) accepts POSTs too, so you can test from the PC.
+
+### Saved files
+
+- `.txt`: the texts one after another, the same as "Copy all"
+- `.md`: one section per text, headed with the time it was received and its number (`## 2026-12-14 08:12:03 · #12`)
+- File names: `pico-messages-<save time>` for all texts, `pico-message-<number>-<received time>` for one
+- The Pico has no clock, so received times are worked out on the PC from how long ago each text arrived. They can be off by a second or so
 
 ### LED and reset
 
