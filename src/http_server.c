@@ -512,7 +512,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     return ERR_OK;
 }
 
-void http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr) {
+bool http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr) {
     ip4_addr_copy(viewer_ip, *viewer_addr);
     char ip[16];
     ip4addr_ntoa_r(wifi_addr, ip, sizeof(ip));
@@ -528,13 +528,17 @@ void http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr
     struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
     if (!pcb || tcp_bind(pcb, IP_ANY_TYPE, HTTP_PORT) != ERR_OK) {
         printf("http: bind failed\n");
-        return;
+        if (pcb) {
+            tcp_close(pcb);
+        }
+        return false;
     }
     struct tcp_pcb *lpcb = tcp_listen_with_backlog(pcb, 4);
     if (!lpcb) {
         printf("http: listen failed\n");
         tcp_close(pcb);
-        return;
+        return false;
     }
     tcp_accept(lpcb, on_accept);
+    return true;
 }

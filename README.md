@@ -97,10 +97,15 @@ curl -X DELETE http://192.168.7.1/api/message
 
 The USB-side address (`http://192.168.7.1/api/message`) accepts POSTs too, so you can test from the PC.
 
+### LED and reset
+
+- The on-board LED is on while the server is running (it stays off if the HTTP server fails to start), and blinks off briefly whenever a new message arrives
+- Press and release the BOOTSEL button to reset the Pico: the LED goes off while the button is held, the reset happens on release, and the LED comes back on once the server is up again. Received texts are lost, and the PC sees the USB adapter disconnect and reconnect
+- Holding BOOTSEL while plugging in USB still enters flashing mode as usual
+
 ## Debugging
 
 USB is used for networking, so logs go to UART0 (GP0 = TX, GP1 = RX, 115200 bps).
-The on-board LED blinks off briefly whenever a new message arrives.
 
 ## Project layout
 

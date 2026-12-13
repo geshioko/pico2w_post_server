@@ -5,8 +5,15 @@
 //
 // All addresses, ports and limits are set in config.h.
 // A Wi-Fi client sends a UTF-8 string (sender page or HTTP POST); the PC browser reads it.
+//
+// LED: on while the server is running, blinks off when a message arrives.
+// BOOTSEL button: press and release to reset.
 #include <stdio.h>
 
+#include "hardware/structs/ioqspi.h"
+#include "hardware/structs/sio.h"
+#include "hardware/sync.h"
+#include "hardware/watchdog.h"
 #include "pico/cyw43_arch.h"
 #include "pico/stdlib.h"
 
@@ -45,6 +52,29 @@ _Static_assert(IP_OCT(0, WIFI_IP) != IP_OCT(0, USB_NET_IP) || IP_OCT(1, WIFI_IP)
 static dhcp_server_t dhcp_usb;
 static dhcp_server_t dhcp_wifi;
 
+// The BOOTSEL button pulls the flash chip select (QSPI SS) low. To read it, release
+// SS for a moment: flash is unusable meanwhile, so this runs from RAM with
+// interrupts off (as in pico-examples picoboard/button).
+static bool __no_inline_not_in_flash_func(bootsel_pressed)(void) {
+    const uint ss_index = 1; // io_qspi io[1] = QSPI_SS
+    uint32_t irq = save_and_disable_interrupts();
+    hw_write_masked(&ioqspi_hw->io[ss_index].ctrl,
+                    GPIO_OVERRIDE_LOW << IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_LSB,
+                    IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_BITS);
+    for (volatile int i = 0; i < 1000; ++i) {
+    } // let the pin settle (no flash-resident sleep here)
+#if PICO_RP2040
+    bool pressed = !(sio_hw->gpio_hi_in & (1u << 1));
+#else
+    bool pressed = !(sio_hw->gpio_hi_in & SIO_GPIO_HI_IN_QSPI_CSN_BITS);
+#endif
+    hw_write_masked(&ioqspi_hw->io[ss_index].ctrl,
+                    GPIO_OVERRIDE_NORMAL << IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_LSB,
+                    IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_BITS);
+    restore_interrupts(irq);
+    return pressed;
+}
+
 int main(void) {
     stdio_init_all();
 
@@ -72,15 +102,19 @@ int main(void) {
     dhcp_server_init(&dhcp_usb, usb_netif, USB_DHCP_FIRST, USB_DHCP_COUNT, false);
     dhcp_server_init(&dhcp_wifi, wifi_netif, WIFI_DHCP_FIRST, WIFI_DHCP_COUNT, true);
 
-    http_server_init(&usb_ip, &wifi_ip);
+    bool server_up = http_server_init(&usb_ip, &wifi_ip);
 
-    printf("pico2w_post_server ready\n");
+    printf("pico2w_post_server %s\n", server_up ? "ready" : "failed to start the HTTP server");
     printf("  Wi-Fi AP : SSID \"%s\"  http://%s:%d/\n", WIFI_SSID, ip4addr_ntoa(&wifi_ip), HTTP_PORT);
     printf("  USB      : http://%s:%d/\n", ip4addr_ntoa(&usb_ip), HTTP_PORT);
 
-    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
+    // LED on = server running
+    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, server_up);
+
     uint32_t last_id = message_last_id();
     absolute_time_t led_on_at = nil_time;
+    bool button_down = false;
+    absolute_time_t next_button_check = make_timeout_time_ms(20);
 
     while (true) {
         usb_net_task();
@@ -89,12 +123,33 @@ int main(void) {
         // Blink the LED off briefly whenever a new message arrives
         if (message_last_id() != last_id) {
             last_id = message_last_id();
-            cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
-            led_on_at = make_timeout_time_ms(200);
+            if (!button_down) {
+                cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+                led_on_at = make_timeout_time_ms(200);
+            }
         }
         if (!is_nil_time(led_on_at) && time_reached(led_on_at)) {
             cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
             led_on_at = nil_time;
+        }
+
+        // BOOTSEL: LED goes off while held, reset on release. Resetting while it is
+        // still held would make the boot ROM start in USB flashing mode instead.
+        if (time_reached(next_button_check)) {
+            next_button_check = make_timeout_time_ms(20);
+            bool down = bootsel_pressed();
+            if (down && !button_down) {
+                cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+                led_on_at = nil_time; // a pending blink must not turn it back on
+            } else if (!down && button_down) {
+                printf("BOOTSEL released: resetting\n");
+                stdio_flush();
+                watchdog_reboot(0, 0, 0);
+                while (true) {
+                    tight_loop_contents();
+                }
+            }
+            button_down = down;
         }
     }
 }

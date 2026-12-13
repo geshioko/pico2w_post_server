@@ -1,6 +1,8 @@
 #ifndef HTTP_SERVER_H
 #define HTTP_SERVER_H
 
+#include <stdbool.h>
+
 #include "lwip/ip4_addr.h"
 
 // Start the HTTP server on HTTP_PORT (all interfaces).
@@ -15,6 +17,7 @@
 //   DELETE /api/message       -> clear all messages
 //   GET    /api/info          -> {"ssid":..,"wifi_ip":..,"send_url":..,"max_bytes":N}
 // viewer_addr: the USB-side address, wifi_addr: shown in /api/info
-void http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr);
+// Returns false if the listening socket could not be opened.
+bool http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr);
 
 #endif

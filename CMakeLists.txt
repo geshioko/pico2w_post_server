@@ -61,6 +61,7 @@ target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} 
 
 target_link_libraries(pico2w_post_server
     pico_stdlib
+    hardware_watchdog
     pico_unique_id
     pico_cyw43_arch_lwip_poll
     tinyusb_device
