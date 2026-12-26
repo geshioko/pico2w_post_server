@@ -1,0 +1,7 @@
+plugins:
+  - jekyll-sitemap
+
+# web/*.html are the device's own pages (embedded into the firmware) and do not
+# work on GitHub Pages, so keep them out of the site and the sitemap.
+exclude:
+  - web/
