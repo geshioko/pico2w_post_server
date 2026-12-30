@@ -1,4 +1,4 @@
-# pico2w_post_server
+# pico_wifi_text_bridge
 
 Firmware for the Raspberry Pi Pico 2 W that relays text between Wi‑Fi devices and a PC connected over USB, in both directions.
 
@@ -8,7 +8,7 @@ Firmware for the Raspberry Pi Pico 2 W that relays text between Wi‑Fi devices 
 - Both sides use a built-in web page, or plain HTTP requests (shortcuts, automation apps, curl, scripts)
 
 ```text
- Device ──Wi-Fi(AP "PicoPostServer")──▶ 192.168.4.1 ┐
+ Device ──Wi-Fi(AP "PicoTextBridge")──▶ 192.168.4.1 ┐
                                                     ├─ Pico 2 W  (lwIP + HTTP :80)
  PC ─────USB Ethernet (NCM)───────────▶ 192.168.7.1 ┘
           The PC gets 192.168.7.2 via DHCP (no gateway)
@@ -38,8 +38,8 @@ cmake -S . -B build                      # add -G Ninja if ninja is on your PATH
 cmake --build build
 ```
 
-Flashing: hold BOOTSEL while plugging in USB, then copy `build/pico2w_post_server.uf2` to the drive that appears
-(or run `picotool load -x build/pico2w_post_server.uf2`).
+Flashing: hold BOOTSEL while plugging in USB, then copy `build/pico_wifi_text_bridge.uf2` to the drive that appears
+(or run `picotool load -x build/pico_wifi_text_bridge.uf2`).
 
 ### Configuration
 
@@ -48,7 +48,7 @@ Edit it and rebuild.
 
 | Setting | Default |
 | --- | --- |
-| `WIFI_SSID` / `WIFI_PASSWORD` | `PicoPostServer` / `picopico123` (the password must be 8-63 characters, otherwise the build fails) |
+| `WIFI_SSID` / `WIFI_PASSWORD` | `PicoTextBridge` / `picopico123` (the password must be 8-63 characters, otherwise the build fails) |
 | `WIFI_IP` | `192.168.4.1` (netmask is fixed at 255.255.255.0) |
 | `WIFI_DHCP_FIRST` / `WIFI_DHCP_COUNT` | Devices get up to 8 addresses starting at `192.168.4.16` |
 | `USB_NET_IP` | `192.168.7.1` (netmask is fixed at 255.255.255.0) |
@@ -68,7 +68,7 @@ Open the web page on each side. Both have two tabs in the header: **Write** to s
 | What | How |
 | --- | --- |
 | Open the page on the PC | `http://192.168.7.1/` (starts on Inbox) |
-| Open the page on a phone or other device | Join the Wi‑Fi "PicoPostServer" (password `picopico123`), then open `http://192.168.4.1/` (starts on Write) |
+| Open the page on a phone or other device | Join the Wi‑Fi "PicoTextBridge" (password `picopico123`), then open `http://192.168.4.1/` (starts on Write) |
 | Send | Type in the Write tab and press "Send" (Ctrl+Enter or ⌘+Enter also works) |
 | Read | Received texts stay in the Inbox until you press "Clear". Each text has its own copy button |
 | Save to a file | In the Inbox, the ".txt" / ".md" buttons (download icon) save all texts; each text has the same buttons to save just that one (with a mouse, hover the text to see them). The file goes to the browser's download folder |

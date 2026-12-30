@@ -111,7 +111,7 @@ int main(void) {
     message_init();
     bool server_up = http_server_init(usb_netif, &wifi_ip);
 
-    printf("pico2w_post_server %s\n", server_up ? "ready" : "failed to start the HTTP server");
+    printf("pico_wifi_text_bridge %s\n", server_up ? "ready" : "failed to start the HTTP server");
     printf("  Wi-Fi AP : SSID \"%s\"  http://%s:%d/\n", WIFI_SSID, ip4addr_ntoa(&wifi_ip), HTTP_PORT);
     printf("  USB      : http://%s:%d/\n", ip4addr_ntoa(&usb_ip), HTTP_PORT);
 

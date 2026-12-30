@@ -1,4 +1,4 @@
-// All user settings for pico2w_post_server live in this file.
+// All user settings for pico_wifi_text_bridge live in this file.
 // Rebuild after changing anything (cmake --build build).
 #ifndef CONFIG_H
 #define CONFIG_H
@@ -7,7 +7,7 @@
 // The build fails if the addresses below don't fit together.
 
 // ---- Wi-Fi access point (phones and other devices connect here) -------------
-#define WIFI_SSID       "PicoPostServer"
+#define WIFI_SSID       "PicoTextBridge"
 #define WIFI_PASSWORD   "picopico123"     // WPA2: 8-63 characters
 #define WIFI_IP         192, 168, 4, 1    // the Pico's address
 #define WIFI_DHCP_FIRST 16                // last octet of the first leased address (16 -> 192.168.4.16..)

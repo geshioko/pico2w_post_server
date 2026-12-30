@@ -22,7 +22,7 @@ set(PICO_BOARD pico2_w CACHE STRING "Board type")
 
 include(pico_sdk_import.cmake)
 
-project(pico2w_post_server C CXX ASM)
+project(pico_wifi_text_bridge C CXX ASM)
 
 pico_sdk_init()
 
@@ -45,7 +45,7 @@ foreach(page viewer sender)
     list(APPEND WEB_HEADERS ${hdr})
 endforeach()
 
-add_executable(pico2w_post_server
+add_executable(pico_wifi_text_bridge
     src/main.c
     src/usb_net.c
     src/usb_descriptors.c
@@ -57,13 +57,13 @@ add_executable(pico2w_post_server
 )
 
 # config.h (all user settings) lives in the project root
-target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR} ${TINYUSB_NCM_DIR})
+target_include_directories(pico_wifi_text_bridge PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR} ${TINYUSB_NCM_DIR})
 
 # By default the SDK's malloc() halts the whole system when memory runs out. The HTTP
 # server and lwIP check for NULL instead: that one request fails, everything else goes on.
-target_compile_definitions(pico2w_post_server PRIVATE PICO_MALLOC_PANIC=0)
+target_compile_definitions(pico_wifi_text_bridge PRIVATE PICO_MALLOC_PANIC=0)
 
-target_link_libraries(pico2w_post_server
+target_link_libraries(pico_wifi_text_bridge
     pico_stdlib
     hardware_watchdog
     pico_unique_id
@@ -73,8 +73,8 @@ target_link_libraries(pico2w_post_server
 )
 
 # USB is used for the network interface, so debug output goes to UART0 (GP0/GP1)
-pico_enable_stdio_usb(pico2w_post_server 0)
-pico_enable_stdio_uart(pico2w_post_server 1)
+pico_enable_stdio_usb(pico_wifi_text_bridge 0)
+pico_enable_stdio_uart(pico_wifi_text_bridge 1)
 
-pico_set_program_name(pico2w_post_server "pico2w_post_server")
-pico_add_extra_outputs(pico2w_post_server)
+pico_set_program_name(pico_wifi_text_bridge "pico_wifi_text_bridge")
+pico_add_extra_outputs(pico_wifi_text_bridge)
