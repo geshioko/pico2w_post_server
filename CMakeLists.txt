@@ -59,10 +59,15 @@ add_executable(pico2w_post_server
 # config.h (all user settings) lives in the project root
 target_include_directories(pico2w_post_server PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src ${GEN_DIR} ${TINYUSB_NCM_DIR})
 
+# By default the SDK's malloc() halts the whole system when memory runs out. The HTTP
+# server and lwIP check for NULL instead: that one request fails, everything else goes on.
+target_compile_definitions(pico2w_post_server PRIVATE PICO_MALLOC_PANIC=0)
+
 target_link_libraries(pico2w_post_server
     pico_stdlib
     hardware_watchdog
     pico_unique_id
+    pico_rand
     pico_cyw43_arch_lwip_poll
     tinyusb_device
 )

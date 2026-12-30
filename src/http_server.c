@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "lwip/ip.h"
 #include "lwip/tcp.h"
 #include "lwip/sys.h"
 
@@ -29,7 +30,7 @@
 #include "viewer_html.h"
 #include "sender_html.h"
 
-static ip4_addr_t viewer_ip; // "/" on this address -> viewer page, elsewhere -> sender page
+static const struct netif *pc_netif; // connections from here are the PC, all others are Wi-Fi devices
 static char info_json[192];
 
 //--------------------------------------------------------------------+
@@ -38,6 +39,7 @@ static char info_json[192];
 typedef struct {
     struct tcp_pcb *pcb;
     size_t len;
+    bool from_pc;    // came in over USB
     bool responding;
     bool continued; // "100 Continue" already sent
     uint8_t idle;
@@ -47,6 +49,15 @@ typedef struct {
     char *buf;       // request, grown on demand up to REQ_MAX (+1 for a NUL)
     size_t cap;
 } http_conn_t;
+
+// Each side reads (and clears) the texts sent by the other one.
+static message_box_t conn_inbox(const http_conn_t *c) {
+    return c->from_pc ? MESSAGE_TO_PC : MESSAGE_TO_WIFI;
+}
+
+static message_box_t conn_outbox(const http_conn_t *c) {
+    return c->from_pc ? MESSAGE_TO_WIFI : MESSAGE_TO_PC;
+}
 
 static void conn_free(http_conn_t *c) {
     free(c->tx_buf);
@@ -126,6 +137,7 @@ static const char *status_text(int code) {
     case 200: return "OK";
     case 204: return "No Content";
     case 400: return "Bad Request";
+    case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
     case 413: return "Payload Too Large";
@@ -140,7 +152,7 @@ static int format_header(char *hdr, size_t cap, int code, const char *ctype, siz
                     "Content-Type: %s\r\n"
                     "Content-Length: %u\r\n"
                     "Cache-Control: no-store\r\n"
-                    "Access-Control-Allow-Origin: *\r\n"
+                    "X-Content-Type-Options: nosniff\r\n"
                     "Connection: close\r\n\r\n",
                     code, status_text(code), ctype, (unsigned)body_len);
 }
@@ -239,19 +251,20 @@ static bool query_u32(const char *query, const char *key, uint32_t *out) {
 // With a matching gen, only entries with id > since are returned ("full":false);
 // otherwise the whole log is returned ("full":true) and the client should start over.
 static void send_messages_json(http_conn_t *c, const char *query) {
-    uint32_t gen = message_generation(), q_gen, since = 0;
+    message_box_t box = conn_inbox(c);
+    uint32_t gen = message_generation(box), q_gen, since = 0;
     bool full = !(query_u32(query, "gen", &q_gen) && q_gen == gen && query_u32(query, "since", &since));
     if (full) {
         since = 0;
     }
     uint32_t now = sys_now();
-    size_t n = message_count();
+    size_t n = message_count(box);
 
     // pass 1: measure
     size_t cap = 160;
     message_entry_t e;
     for (size_t i = 0; i < n; i++) {
-        if (message_get(i, &e) && e.id > since) {
+        if (message_get(box, i, &e) && e.id > since) {
             cap += 64 + json_escape(e.text, e.len, NULL);
         }
     }
@@ -263,11 +276,11 @@ static void send_messages_json(http_conn_t *c, const char *query) {
     char *out = buf + HDR_RESERVE;
     // pass 2: write
     size_t o = snprintf(out, cap, "{\"gen\":%lu,\"last_id\":%lu,\"count\":%u,\"trimmed\":%s,\"full\":%s,\"items\":[",
-                        (unsigned long)gen, (unsigned long)message_last_id(), (unsigned)n,
-                        message_trimmed() ? "true" : "false", full ? "true" : "false");
+                        (unsigned long)gen, (unsigned long)message_last_id(box), (unsigned)n,
+                        message_trimmed(box) ? "true" : "false", full ? "true" : "false");
     bool first = true;
     for (size_t i = 0; i < n; i++) {
-        if (!message_get(i, &e) || e.id <= since) {
+        if (!message_get(box, i, &e) || e.id <= since) {
             continue;
         }
         o += snprintf(out + o, cap - o, "%s{\"id\":%lu,\"age_ms\":%lu,\"text\":\"", first ? "" : ",",
@@ -282,12 +295,13 @@ static void send_messages_json(http_conn_t *c, const char *query) {
     send_owned(c, 200, CT_JSON, buf, o);
 }
 
-// GET /api/message: all kept messages as plain text, separated by a newline
+// GET /api/message: all texts for this side as plain text, separated by a newline
 static void send_messages_text(http_conn_t *c) {
-    size_t n = message_count(), total = 0;
+    message_box_t box = conn_inbox(c);
+    size_t n = message_count(box), total = 0;
     message_entry_t e;
     for (size_t i = 0; i < n; i++) {
-        message_get(i, &e);
+        message_get(box, i, &e);
         total += e.len + 1;
     }
     char *buf = malloc(HDR_RESERVE + total);
@@ -298,7 +312,7 @@ static void send_messages_text(http_conn_t *c) {
     char *out = buf + HDR_RESERVE;
     size_t o = 0;
     for (size_t i = 0; i < n; i++) {
-        message_get(i, &e);
+        message_get(box, i, &e);
         memcpy(out + o, e.text, e.len);
         o += e.len;
         out[o++] = '\n';
@@ -306,7 +320,7 @@ static void send_messages_text(http_conn_t *c) {
     send_owned(c, 200, CT_TEXT, buf, o);
 }
 
-// POST /api/message: the body is raw UTF-8, a form (msg=) or JSON ({"msg":..})
+// POST /api/message: store a text for the other side. The body is raw UTF-8, a form (msg=) or JSON ({"msg":..})
 static void handle_post_message(http_conn_t *c, const char *ctype, const char *body, size_t body_len) {
     bool json = ctype && strncasecmp(ctype, "application/json", 16) == 0;
     bool form = ctype && strncasecmp(ctype, "application/x-www-form-urlencoded", 33) == 0;
@@ -336,10 +350,10 @@ static void handle_post_message(http_conn_t *c, const char *ctype, const char *b
         send_text(c, 400, "malformed JSON\n");
     } else if (r == 0) { // never store empty messages
         send_text(c, 400, "message is empty\n");
-    } else if (!message_add(text, (size_t)r)) {
+    } else if (!message_add(conn_outbox(c), text, (size_t)r)) {
         send_text(c, 400, "message must be valid UTF-8\n");
     } else {
-        send_ok(c, "id", message_last_id());
+        send_ok(c, "id", message_last_id(conn_outbox(c)));
     }
     free(decoded);
 }
@@ -360,6 +374,26 @@ static const char *header_value(const char *hdrs, const char *name) {
         line = strstr(line, "\r\n");
     }
     return NULL;
+}
+
+// Keep other web sites, open in a browser that can reach the Pico, away from the texts.
+// - Host must be the Pico's address: a foreign name pointed at it (DNS rebinding) is refused
+// - Origin, which browsers add to cross-site requests, must be the Pico itself
+// Clients that send neither header (scripts, automation apps) are not affected.
+static bool request_allowed(const http_conn_t *c) {
+    const char *host = header_value(c->buf, "Host");
+    const char *origin = header_value(c->buf, "Origin");
+    if (!host) {
+        return !origin;
+    }
+    char ip[16];
+    ip4addr_ntoa_r(ip_2_ip4(&c->pcb->local_ip), ip, sizeof(ip));
+    size_t ip_len = strlen(ip), host_len = strcspn(host, " \t\r\n");
+    if (strncmp(host, ip, ip_len) != 0 || (host_len != ip_len && host[ip_len] != ':')) {
+        return false;
+    }
+    return !origin || (strncmp(origin, "http://", 7) == 0 && strncmp(origin + 7, host, host_len) == 0 &&
+                       strcspn(origin + 7, " \t\r\n") == host_len);
 }
 
 // Handle the request once headers and body are complete (sets c->responding).
@@ -393,6 +427,11 @@ static void try_handle_request(http_conn_t *c) {
         return; // wait for the rest of the body
     }
 
+    if (!request_allowed(c)) {
+        send_text(c, 403, "requests from other sites are not allowed\n");
+        return;
+    }
+
     // Request line: METHOD SP PATH SP VERSION
     char method[8] = {0}, path[64] = {0};
     if (sscanf(c->buf, "%7s %63s", method, path) != 2) {
@@ -409,15 +448,14 @@ static void try_handle_request(http_conn_t *c) {
     const char *body = c->buf + header_len;
 
     bool is_get = strcmp(method, "GET") == 0;
-    bool on_viewer_if = ip4_addr_eq(ip_2_ip4(&c->pcb->local_ip), &viewer_ip);
 
     if (strcmp(path, "/") == 0 || strcmp(path, "/view") == 0 || strcmp(path, "/send") == 0) {
         if (!is_get) {
             send_text(c, 405, "method not allowed\n");
             return;
         }
-        // "/" -> viewer on the USB side, sender on the Wi-Fi side
-        bool viewer = strcmp(path, "/view") == 0 || (strcmp(path, "/") == 0 && on_viewer_if);
+        // "/" -> PC page on the USB side, phone page on the Wi-Fi side
+        bool viewer = strcmp(path, "/view") == 0 || (strcmp(path, "/") == 0 && c->from_pc);
         if (viewer) {
             send_response(c, 200, CT_HTML, viewer_html, viewer_html_len);
         } else {
@@ -429,8 +467,8 @@ static void try_handle_request(http_conn_t *c) {
         } else if (strcmp(method, "POST") == 0 || strcmp(method, "PUT") == 0) {
             handle_post_message(c, header_value(c->buf, "Content-Type"), body, content_len);
         } else if (strcmp(method, "DELETE") == 0) {
-            message_clear();
-            send_ok(c, "gen", message_generation());
+            message_clear(conn_inbox(c));
+            send_ok(c, "gen", message_generation(conn_inbox(c)));
         } else if (strcmp(method, "OPTIONS") == 0) {
             send_response(c, 204, CT_TEXT, "", 0);
         } else {
@@ -504,6 +542,9 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
         return ERR_ABRT;
     }
     c->pcb = pcb;
+    // Told apart by interface, not by address: a Wi-Fi device can reach the USB-side
+    // address too (the Pico is its gateway). Valid here: lwIP accepts from tcp_input().
+    c->from_pc = ip_current_input_netif() == pc_netif;
     tcp_arg(pcb, c);
     tcp_recv(pcb, on_recv);
     tcp_sent(pcb, on_sent);
@@ -512,8 +553,8 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     return ERR_OK;
 }
 
-bool http_server_init(const ip4_addr_t *viewer_addr, const ip4_addr_t *wifi_addr) {
-    ip4_addr_copy(viewer_ip, *viewer_addr);
+bool http_server_init(const struct netif *usb_netif, const ip4_addr_t *wifi_addr) {
+    pc_netif = usb_netif;
     char ip[16];
     ip4addr_ntoa_r(wifi_addr, ip, sizeof(ip));
     char host[24]; // ip[:port]

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pico Receiver</title>
+<title>Pico Post</title>
 <style>
 :root{
   --bg:#f3f4f7; --surface:#fff; --surface-2:#f7f8fa; --text:#0f1115; --muted:#6b7280; --faint:#9aa1ad;
@@ -25,6 +25,11 @@ header{display:flex;align-items:center;gap:10px;padding:12px 24px;max-width:1080
 .brand{display:flex;flex-direction:column;line-height:1.2}
 .brand b{font-size:14px;letter-spacing:.01em}
 .brand span{font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:2px;margin-left:14px;padding:3px;border-radius:10px;background:var(--border)}
+.tabs button{border:0;border-radius:7px;padding:4px 14px;background:none;color:var(--muted)}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.unread{min-width:17px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;line-height:17px;text-align:center}
 .pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;font-size:12px;
   background:var(--surface);border:1px solid var(--border);color:var(--muted)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
@@ -89,13 +94,19 @@ button.armed{background:var(--danger);border-color:var(--danger);color:#fff}
 .seg>button:disabled{opacity:1}
 .seg:has(:disabled){opacity:.4;pointer-events:none}
 kbd{font:10px var(--mono);padding:1px 5px;border-radius:4px;border:1px solid currentColor;opacity:.55}
+.composer{transition:border-color .2s,box-shadow .2s}
+.composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow)}
+.composer textarea{flex:1;min-height:0;width:100%;border:0;outline:0;resize:none;background:transparent;
+  color:var(--text);font:inherit;font-size:14px;padding:14px 18px;overflow-y:auto}
+.composer textarea::placeholder{color:var(--faint)}
+.meta .over{color:var(--danger);font-weight:600}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;pointer-events:none;
   background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;
   box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .2s,transform .2s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 [hidden]{display:none!important}
 svg{flex:none}
-@media (max-width:640px){header{padding:10px 14px}main{padding:0 12px 12px}.label{padding:10px 14px 8px}
+@media (max-width:640px){.brand{display:none}.tabs{margin-left:0}header{padding:10px 14px}main{padding:0 12px 12px}.label{padding:10px 14px 8px}
   .item{padding:7px 14px 8px}.note{padding:6px 14px}.foot{padding:8px 12px}
   .actions{margin-left:0;width:100%;flex-wrap:wrap}.actions button,.actions .seg{flex:1;justify-content:center}kbd{display:none}}
 </style>
@@ -103,11 +114,15 @@ svg{flex:none}
 <body>
 <header>
   <div class="mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
-  <div class="brand"><b>Pico Receiver</b><span>USB</span></div>
+  <div class="brand"><b>Pico Post</b><span>USB</span></div>
+  <div class="tabs" role="tablist">
+    <button id="tabWrite" role="tab" aria-selected="false" aria-controls="write">Write</button>
+    <button id="tabInbox" role="tab" aria-selected="true" aria-controls="inbox">Inbox<span class="unread" id="unread" hidden></span></button>
+  </div>
   <div class="pill" id="pill"><i class="dot"></i><span id="pillText">Connecting…</span></div>
 </header>
 
-<main>
+<main id="inbox" role="tabpanel" aria-labelledby="tabInbox">
   <section class="card">
     <div class="label">Received text <span class="badge" id="countBadge" hidden></span></div>
     <div class="list" id="list">
@@ -142,13 +157,31 @@ svg{flex:none}
     </div>
   </section>
 </main>
+
+<main id="write" role="tabpanel" aria-labelledby="tabWrite" hidden>
+  <section class="card composer">
+    <textarea id="in" aria-label="Text to send" placeholder="Text to send to the devices on the Wi‑Fi" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+    <div class="foot">
+      <div class="meta"><span id="inCount">0 / 32768 bytes</span></div>
+      <div class="actions">
+        <button id="send" class="primary" disabled title="Send (Ctrl+Enter or ⌘+Enter)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+          <span id="sendText">Send</span></button>
+      </div>
+    </div>
+  </section>
+</main>
 <div class="toast" id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
 let gen = null, lastId = 0, items = [];   // items: {id, text, at, el}
-let armTimer = 0, toastTimer = 0, unseen = 0;
+let armTimer = 0, toastTimer = 0;
+
+// The newest text already looked at, kept across page reloads
+let seen = { gen: null, id: 0 };
+try { seen = JSON.parse(localStorage.getItem('seen')) || seen; } catch (e) {}
 
 function plural(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's');
@@ -263,21 +296,47 @@ function apply(j) {
       it.el.classList.add('new');
       requestAnimationFrame(() => requestAnimationFrame(() => it.el.classList.remove('new')));
     }
-    if (document.hidden) { unseen += added.length; document.title = '(' + unseen + ') Pico Receiver'; }
   }
   if (added.length && (initial || nearBottom)) list.scrollTop = list.scrollHeight;
+  updateUnread();
   summary();
 }
 
+// Texts not looked at yet: shown on the Inbox tab and in the title
+function updateUnread() {
+  if (!$('inbox').hidden && !document.hidden && gen !== null && (seen.gen !== gen || seen.id !== lastId)) {
+    seen = { gen, id: lastId };
+    try { localStorage.setItem('seen', JSON.stringify(seen)); } catch (e) {}
+  }
+  const unread = items.filter(i => seen.gen !== gen || i.id > seen.id).length;
+  $('unread').hidden = !unread;
+  $('unread').textContent = unread > 99 ? '99+' : unread;
+  document.title = (unread ? '(' + unread + ') ' : '') + 'Pico Post';
+}
+
+function showTab(inbox) {
+  $('write').hidden = inbox;
+  $('inbox').hidden = !inbox;
+  $('tabWrite').setAttribute('aria-selected', !inbox);
+  $('tabInbox').setAttribute('aria-selected', inbox);
+  disarm();
+  updateUnread();
+  if (inbox) $('list').scrollTop = $('list').scrollHeight;
+  else $('in').focus();
+}
+
 async function poll() {
+  // Give up on a request that got lost (Wi-Fi dropped, Pico reset): it would block all later ones
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 8000);
   try {
     const q = gen === null ? '' : '?gen=' + gen + '&since=' + lastId;
-    const r = await fetch('/api/messages.json' + q, { cache: 'no-store' });
+    const r = await fetch('/api/messages.json' + q, { cache: 'no-store', signal: abort.signal });
     apply(await r.json());
     setOnline(true);
   } catch (e) {
     setOnline(false);
   }
+  clearTimeout(timer);
   setTimeout(poll, 1000);
 }
 
@@ -328,7 +387,7 @@ function saveFile(list, fmt) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setTimeout(() => URL.revokeObjectURL(url), 600000);     // late: phones ask before downloading
   toast('Saving ' + name);
 }
 
@@ -360,20 +419,58 @@ $('clear').onclick = async () => {
   } catch (e) { toast('Could not clear'); }
 };
 
+let maxBytes = 32768, sending = false;
+
+function updateInput() {
+  const n = enc.encode($('in').value).length;
+  $('inCount').textContent = n + ' / ' + maxBytes + ' bytes';
+  $('inCount').className = n > maxBytes ? 'over' : '';
+  $('send').disabled = sending || n === 0 || n > maxBytes;
+  $('sendText').textContent = sending ? 'Sending…' : 'Send';
+}
+
+async function send() {
+  const text = $('in').value;
+  if ($('send').disabled) return;
+  sending = true;
+  updateInput();
+  try {
+    const r = await fetch('/api/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: text
+    });
+    if (!r.ok) throw new Error((await r.text()).trim() || ('HTTP ' + r.status));
+    if ($('in').value === text) $('in').value = '';       // keep anything typed meanwhile
+    toast('Sent');
+  } catch (e) { toast('Could not send: ' + (e.message || e)); }
+  sending = false;
+  updateInput();
+}
+
+$('in').addEventListener('input', updateInput);
+$('in').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); }
+});
+$('send').onclick = send;
+
 document.addEventListener('keydown', e => {
+  if ($('inbox').hidden) return;                          // typing, not a shortcut
   if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey && items.length &&
       !String(window.getSelection())) $('copy').click();
   if (e.key === 'Escape') disarm();
 });
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && unseen) { unseen = 0; document.title = 'Pico Receiver'; }
-});
+document.addEventListener('visibilitychange', updateUnread);
+$('tabWrite').onclick = () => showTab(false);
+$('tabInbox').onclick = () => showTab(true);
 
 document.querySelector('.brand span').textContent = 'USB ' + location.hostname;
 fetch('/api/info').then(r => r.json()).then(i => {
   $('hint').innerHTML = 'Connect to Wi‑Fi “<b></b>” and open <code></code>';
   $('hint').querySelector('b').textContent = i.ssid;
   $('hint').querySelector('code').textContent = i.send_url;
+  maxBytes = i.max_bytes || maxBytes;
+  updateInput();
 }).catch(() => {});
 
 setInterval(tick, 1000);

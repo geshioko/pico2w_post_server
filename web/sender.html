@@ -6,18 +6,19 @@
 <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Pico Sender">
-<title>Pico Sender</title>
+<meta name="apple-mobile-web-app-title" content="Pico Post">
+<title>Pico Post</title>
 <style>
 :root{
   --bg:#f3f4f7; --surface:#fff; --surface-2:#f7f8fa; --text:#0f1115; --muted:#6b7280; --faint:#9aa1ad;
-  --border:#e4e6eb; --accent:#4f46e5; --accent-soft:rgba(79,70,229,.12); --ok:#059669;
-  --warn:#d97706; --danger:#dc2626; --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --border:#e4e6eb; --accent:#4f46e5; --accent-soft:rgba(79,70,229,.12); --ok:#059669; --ok-soft:rgba(5,150,105,.12);
+  --warn:#d97706; --danger:#dc2626; --danger-soft:rgba(220,38,38,.10); --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0b0c0f; --surface:#14161b; --surface-2:#1a1d23; --text:#eef0f3; --muted:#9aa1ad; --faint:#6b7280;
-  --border:#252932; --accent:#8b8cf8; --accent-soft:rgba(139,140,248,.16); --ok:#34d399;
-  --warn:#fbbf24; --danger:#f87171; --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35);
+  --border:#252932; --accent:#8b8cf8; --accent-soft:rgba(139,140,248,.16); --ok:#34d399; --ok-soft:rgba(52,211,153,.14);
+  --warn:#fbbf24; --danger:#f87171; --danger-soft:rgba(248,113,113,.14); --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 32px rgba(0,0,0,.35);
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
@@ -26,9 +27,56 @@ body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMa
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{display:flex;align-items:center;gap:12px;padding:12px 16px 6px;max-width:720px;width:100%;margin:0 auto}
 .mark{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--text);color:var(--surface)}
-.brand{display:flex;flex-direction:column;line-height:1.2}
-.brand b{font-size:17px}
-.brand span{font-size:12px;color:var(--muted)}
+.tabs{display:flex;padding:3px;border-radius:12px;background:var(--border)}
+.tabs button{display:flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:0;border-radius:9px;background:none;
+  font:inherit;font-size:14px;font-weight:600;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.unread{min-width:19px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:11.5px;line-height:19px;text-align:center}
+@media (max-width:374px){.mark{display:none}.tabs button{padding:0 9px}}
+.pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;font-size:12.5px;white-space:nowrap;
+  background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.pill.on .dot{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+.pill.off{color:var(--danger)} .pill.off .dot{background:var(--danger);box-shadow:0 0 0 4px var(--danger-soft)}
+/* The inbox has the same parts and behaviour as the one in viewer.html; keep them in step */
+.panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  box-shadow:var(--shadow);overflow:hidden}
+.label{display:flex;align-items:center;gap:8px;padding:10px 14px 8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--border)}
+.badge{font:600 11.5px/1 var(--mono);letter-spacing:0;text-transform:none;padding:3px 6px;border-radius:6px;
+  background:var(--accent-soft);color:var(--accent)}
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.note{margin:0;padding:6px 14px;font-size:12.5px;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--border)}
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--muted);padding:24px}
+.empty h2{margin:0;font-size:17px;color:var(--text);font-weight:600}
+.empty p{margin:0;font-size:14px}
+.item{padding:8px 14px 12px;border-bottom:1px solid var(--border);transition:background-color 1.6s ease}
+.item:last-child{border-bottom:0}
+.item.new{background:var(--accent-soft);transition:none}
+.item-head{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.item-head .id{font:600 12px var(--mono)}
+.item-text{margin:0;font:inherit;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.tools{margin-left:auto;display:flex;gap:6px}
+@media (hover:hover){.tools{opacity:0;transition:opacity .15s}.item:hover .tools,.tools:focus-within{opacity:1}}
+.foot{display:flex;flex-direction:column;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--border);background:var(--surface-2)}
+.meta{display:flex;gap:4px 14px;flex-wrap:wrap;padding:0 2px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:8px}
+.btn{font:inherit;font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 12px;
+  border-radius:11px;border:1px solid var(--border);background:var(--surface);color:var(--text);white-space:nowrap}
+.btn:active:not(:disabled){background:var(--surface-2)}
+.btn:disabled{opacity:.4}
+.btn.primary{flex:1;background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.armed{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.mini{font-size:12.5px;height:32px;padding:0 10px;border-radius:9px;gap:4px;color:var(--muted)}
+/* .seg: buttons joined into one control, e.g. the two save formats */
+.seg{display:inline-flex}
+.seg .btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.seg .btn:last-child{border-top-left-radius:0;border-bottom-left-radius:0;border-left:0}
+@media (max-width:374px){.actions{gap:6px}.actions .btn{padding:0 8px}.actions .primary svg{display:none}.tools{gap:4px}.btn.mini{padding:0 8px}}
+.toast{position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;pointer-events:none;max-width:calc(100% - 32px);
+  background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;overflow-wrap:anywhere;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 16px 12px;max-width:720px;width:100%;margin:0 auto}
 .card{flex:none;background:var(--surface);border:1px solid var(--border);border-radius:20px;
   box-shadow:var(--shadow);overflow:hidden;transition:border-color .2s,box-shadow .2s}
@@ -63,7 +111,11 @@ textarea::placeholder{color:var(--faint)}
 <body>
 <header>
   <div class="mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
-  <div class="brand"><b>Pico Sender</b><span>Send text to the PC</span></div>
+  <div class="tabs" role="tablist">
+    <button id="tabWrite" role="tab" aria-selected="true" aria-controls="write">Write</button>
+    <button id="tabInbox" role="tab" aria-selected="false" aria-controls="inbox">Inbox<span class="unread" id="unread" hidden></span></button>
+  </div>
+  <div class="pill" id="pill" hidden><i class="dot"></i><span id="pillText">Connecting…</span></div>
   <button class="send" id="send" disabled>
     <span class="spin" id="spin" hidden></span>
     <svg id="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
@@ -71,7 +123,7 @@ textarea::placeholder{color:var(--faint)}
   </button>
 </header>
 
-<main>
+<main id="write" role="tabpanel" aria-labelledby="tabWrite">
   <div class="bar">
     <div class="meter"><i id="meter"></i></div>
     <span class="count" id="count">0 / 32768</span>
@@ -82,6 +134,32 @@ textarea::placeholder{color:var(--faint)}
     <textarea id="in" placeholder="Type the text to send&#10;Any language and emoji are OK" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
   </div>
 </main>
+
+<main id="inbox" role="tabpanel" aria-labelledby="tabInbox" hidden>
+  <section class="panel">
+    <div class="label">Received text <span class="badge" id="countBadge" hidden></span></div>
+    <div class="list" id="list">
+      <p class="note" id="note" hidden>Storage is full, so the oldest texts are being removed.</p>
+      <div class="empty" id="empty">
+        <h2>Waiting for messages</h2>
+        <p>Texts sent from the PC show up here</p>
+      </div>
+      <div id="items"></div>
+    </div>
+    <div class="foot">
+      <div class="meta"><span id="time">—</span><span id="chars">0 chars</span><span id="bytes">0 bytes</span></div>
+      <div class="actions">
+        <button id="copy" class="btn primary" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span>Copy all</span></button>
+        <span class="seg" role="group" aria-label="Save all">
+          <button id="saveTxt" class="btn" disabled title="Save all as a text file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span>.txt</span></button>
+          <button id="saveMd" class="btn" disabled title="Save all as a Markdown file">.md</button>
+        </span>
+        <button id="clear" class="btn" disabled title="Clear all"><span id="clearText">Clear</span></button>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -104,7 +182,8 @@ function update() {
 // when it would run past the bottom of the visible area (e.g. the keyboard).
 const MIN_H = 200;
 function fitText() {
-  const t = $('in'), main = document.querySelector('main');
+  const t = $('in'), main = $('write');
+  if (main.hidden) return;
   const room = main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom)
              - t.getBoundingClientRect().top - 2; // 2 = card border
   const keep = t.scrollTop;
@@ -165,9 +244,259 @@ vv.addEventListener('scroll', fitViewport);
 window.addEventListener('resize', fitViewport);
 window.addEventListener('load', fitViewport);
 
+// ---- Inbox: texts from the other side (the PC) ----
+let gen = null, lastId = 0, items = [];   // items: {id, text, at, el, agoEl}
+let armTimer = 0, toastTimer = 0;
+
+// The newest text already looked at, kept across page reloads
+let seen = { gen: null, id: 0 };
+try { seen = JSON.parse(localStorage.getItem('seen')) || seen; } catch (e) {}
+
+function plural(n, word) {
+  return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+function rel(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 5) return 'just now';
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + 'h ago' : Math.floor(h / 24) + 'd ago';
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function setOnline(on) {
+  $('pill').className = 'pill ' + (on ? 'on' : 'off');
+  $('pillText').textContent = on ? 'Connected' : 'Disconnected';
+}
+
+function makeItem(it) {
+  const el = document.createElement('article');
+  el.className = 'item';
+  const head = document.createElement('div');
+  head.className = 'item-head';
+  const id = document.createElement('span');
+  id.className = 'id';
+  id.textContent = '#' + it.id;
+  it.agoEl = document.createElement('span');
+  const tools = document.createElement('span');
+  tools.className = 'tools';
+  const mini = (parent, label, title, fn) => {
+    const b = document.createElement('button');
+    b.className = 'btn mini';
+    b.textContent = label;
+    b.title = title;
+    b.onclick = fn;
+    parent.appendChild(b);
+    return b;
+  };
+  mini(tools, 'Copy', 'Copy this text', () => toast(copyText(it.text) ? 'Copied' : 'Could not copy'));
+  const save = document.createElement('span');
+  save.className = 'seg';
+  save.setAttribute('role', 'group');
+  save.setAttribute('aria-label', 'Save this text');
+  tools.appendChild(save);
+  const icon = $('saveTxt').querySelector('svg').cloneNode(true);   // the footer's download icon, smaller
+  icon.setAttribute('width', '11');
+  icon.setAttribute('height', '11');
+  mini(save, '.txt', 'Save this text as a text file', () => saveFile([it], 'txt')).prepend(icon);
+  mini(save, '.md', 'Save this text as a Markdown file', () => saveFile([it], 'md'));
+  const text = document.createElement('pre');
+  text.className = 'item-text';
+  text.textContent = it.text;
+  head.append(id, it.agoEl, tools);
+  el.append(head, text);
+  it.el = el;
+  return el;
+}
+
+function summary() {
+  const has = items.length > 0;
+  $('empty').hidden = has;
+  $('countBadge').hidden = !has;
+  $('countBadge').textContent = plural(items.length, 'item');
+  const all = items.map(i => i.text).join('');
+  $('chars').textContent = plural([...all].length, 'char');
+  $('bytes').textContent = enc.encode(all).length + ' bytes';
+  $('copy').disabled = $('saveTxt').disabled = $('saveMd').disabled = $('clear').disabled = !has;
+  if (!has) disarm();
+  tick();
+}
+
+function tick() {
+  const now = Date.now();
+  for (const it of items) it.agoEl.textContent = rel(now - it.at);
+  $('time').textContent = items.length ? 'Last received ' + rel(now - items[items.length - 1].at) : '—';
+}
+
+// Texts not looked at yet: shown on the Inbox tab and in the title
+function updateUnread() {
+  if (!$('inbox').hidden && !document.hidden && gen !== null && (seen.gen !== gen || seen.id !== lastId)) {
+    seen = { gen, id: lastId };
+    try { localStorage.setItem('seen', JSON.stringify(seen)); } catch (e) {}
+  }
+  const unread = items.filter(i => seen.gen !== gen || i.id > seen.id).length;
+  $('unread').hidden = !unread;
+  $('unread').textContent = unread > 99 ? '99+' : unread;
+  document.title = (unread ? '(' + unread + ') ' : '') + 'Pico Post';
+}
+
+function apply(j) {
+  const list = $('list');
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+  const initial = gen === null;
+  if (j.full) {
+    items = [];
+    $('items').replaceChildren();
+  }
+  gen = j.gen;
+  lastId = j.last_id;
+  const now = Date.now();
+  const added = j.items.map(raw => ({ id: raw.id, text: raw.text, at: now - raw.age_ms }));
+  for (const it of added) {
+    items.push(it);
+    $('items').appendChild(makeItem(it));
+  }
+  // keep in step with the Pico when it dropped old entries for space
+  while (items.length > j.count) items.shift().el.remove();
+  $('note').hidden = !j.trimmed;
+  if (!initial && !j.full) {
+    for (const it of added) {
+      it.el.classList.add('new');
+      requestAnimationFrame(() => requestAnimationFrame(() => it.el.classList.remove('new')));
+    }
+  }
+  if (added.length && (initial || nearBottom)) list.scrollTop = list.scrollHeight;
+  updateUnread();
+  summary();
+}
+
+async function poll() {
+  // Give up on a request that got lost (Wi-Fi dropped, Pico reset): it would block all later ones
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 8000);
+  try {
+    const q = gen === null ? '' : '?gen=' + gen + '&since=' + lastId;
+    const r = await fetch('/api/messages.json' + q, { cache: 'no-store', signal: abort.signal });
+    apply(await r.json());
+    setOnline(true);
+  } catch (e) {
+    setOnline(false);
+  }
+  clearTimeout(timer);
+  setTimeout(poll, 1000);
+}
+
+// http:// is not a secure context, so navigator.clipboard is missing: use execCommand
+function copyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;height:1px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  return ok;
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+// local time, "2026-12-14 08:15:03"
+function stamp(t) {
+  const d = new Date(t);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+         pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+
+// .txt: the texts as "Copy all" gives them. .md: one section per text with its time.
+// Received times are estimates: the Pico has no clock, only each text's age.
+function fileBody(list, fmt) {
+  if (fmt === 'txt') return list.map(i => i.text).join('\n').replace(/\n*$/, '\n');
+  const section = (i, h) => h + ' ' + stamp(i.at) + ' · #' + i.id + '\n\n' + i.text.replace(/\n*$/, '\n');
+  if (list.length === 1) return section(list[0], '#');
+  return '# Received text\n\nSaved ' + stamp(Date.now()) + ' · ' + plural(list.length, 'item') + '\n\n' +
+         list.map(i => section(i, '##')).join('\n');
+}
+
+// list: one item -> pico-message-<id>-<received>, several -> pico-messages-<now>
+function saveFile(list, fmt) {
+  const one = list.length === 1;
+  const t = stamp(one ? list[0].at : Date.now()).replace(/[-:]/g, '').replace(' ', '-');
+  const name = (one ? 'pico-message-' + list[0].id + '-' : 'pico-messages-') + t + '.' + fmt;
+  const type = fmt === 'md' ? 'text/markdown' : 'text/plain';
+  const url = URL.createObjectURL(new Blob([fileBody(list, fmt)], { type: type + ';charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 600000);     // late: phones ask before downloading
+  toast('Saving ' + name);
+}
+
+function disarm() {
+  clearTimeout(armTimer); armTimer = 0;
+  $('clear').classList.remove('armed');
+  $('clearText').textContent = 'Clear';
+}
+
+$('copy').onclick = () => toast(copyText(items.map(i => i.text).join('\n')) ? 'Copied ' + plural(items.length, 'item') : 'Could not copy');
+$('saveTxt').onclick = () => saveFile(items, 'txt');
+$('saveMd').onclick = () => saveFile(items, 'md');
+
+$('clear').onclick = async () => {
+  if (!armTimer) {            // first tap: ask for confirmation
+    $('clear').classList.add('armed');
+    $('clearText').textContent = 'Delete?';
+    armTimer = setTimeout(disarm, 3000);
+    return;
+  }
+  disarm();
+  try {
+    const r = await fetch('/api/message', { method: 'DELETE' });
+    toast(r.ok ? 'Cleared' : 'Could not clear (' + r.status + ')');
+  } catch (e) { toast('Could not clear'); }
+};
+
+document.addEventListener('keydown', e => {
+  if ($('inbox').hidden) return;                          // typing, not a shortcut
+  if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey && items.length &&
+      !String(window.getSelection())) $('copy').click();
+  if (e.key === 'Escape') disarm();
+});
+
+function showTab(inbox) {
+  $('write').hidden = $('send').hidden = inbox;
+  $('inbox').hidden = $('pill').hidden = !inbox;
+  $('tabWrite').setAttribute('aria-selected', !inbox);
+  $('tabInbox').setAttribute('aria-selected', inbox);
+  disarm();
+  updateUnread();
+  if (inbox) $('list').scrollTop = $('list').scrollHeight;
+  else fitText();
+}
+$('tabWrite').onclick = () => showTab(false);
+$('tabInbox').onclick = () => showTab(true);
+document.addEventListener('visibilitychange', updateUnread);
+setInterval(tick, 1000);
+
 fetch('/api/info').then(r => r.json()).then(i => { MAX = i.max_bytes || MAX; update(); }).catch(() => {});
 fitViewport();
 update();
+poll();
 </script>
 </body>
 </html>

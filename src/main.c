@@ -4,7 +4,8 @@
 //   Client --Wi-Fi-> WIFI_IP     (SSID WIFI_SSID)
 //
 // All addresses, ports and limits are set in config.h.
-// A Wi-Fi client sends a UTF-8 string (sender page or HTTP POST); the PC browser reads it.
+// UTF-8 texts go both ways: what a Wi-Fi client sends (web page or HTTP POST) is read on
+// the PC, and what the PC sends is read by the Wi-Fi clients.
 //
 // LED: on while the server is running, blinks off when a message arrives.
 // BOOTSEL button: press and release to reset.
@@ -51,6 +52,11 @@ _Static_assert(IP_OCT(0, WIFI_IP) != IP_OCT(0, USB_NET_IP) || IP_OCT(1, WIFI_IP)
 
 static dhcp_server_t dhcp_usb;
 static dhcp_server_t dhcp_wifi;
+
+// Changes whenever a message arrives, in either direction
+static uint32_t messages_received(void) {
+    return message_last_id(MESSAGE_TO_PC) + message_last_id(MESSAGE_TO_WIFI);
+}
 
 // The BOOTSEL button pulls the flash chip select (QSPI SS) low. To read it, release
 // SS for a moment: flash is unusable meanwhile, so this runs from RAM with
@@ -102,7 +108,8 @@ int main(void) {
     dhcp_server_init(&dhcp_usb, usb_netif, USB_DHCP_FIRST, USB_DHCP_COUNT, false);
     dhcp_server_init(&dhcp_wifi, wifi_netif, WIFI_DHCP_FIRST, WIFI_DHCP_COUNT, true);
 
-    bool server_up = http_server_init(&usb_ip, &wifi_ip);
+    message_init();
+    bool server_up = http_server_init(usb_netif, &wifi_ip);
 
     printf("pico2w_post_server %s\n", server_up ? "ready" : "failed to start the HTTP server");
     printf("  Wi-Fi AP : SSID \"%s\"  http://%s:%d/\n", WIFI_SSID, ip4addr_ntoa(&wifi_ip), HTTP_PORT);
@@ -111,7 +118,7 @@ int main(void) {
     // LED on = server running
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, server_up);
 
-    uint32_t last_id = message_last_id();
+    uint32_t received = messages_received();
     absolute_time_t led_on_at = nil_time;
     bool button_down = false;
     absolute_time_t next_button_check = make_timeout_time_ms(20);
@@ -121,8 +128,8 @@ int main(void) {
         cyw43_arch_poll(); // Wi-Fi driver + lwIP timers
 
         // Blink the LED off briefly whenever a new message arrives
-        if (message_last_id() != last_id) {
-            last_id = message_last_id();
+        if (messages_received() != received) {
+            received = messages_received();
             if (!button_down) {
                 cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
                 led_on_at = make_timeout_time_ms(200);
